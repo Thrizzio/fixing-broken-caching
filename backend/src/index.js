@@ -26,10 +26,10 @@ app.get('/tasks', async (req, res) => {
     }
 
     // BUG 4: Missing await (Promise stored in cache)
-    const tasksPromise = prisma.task.findMany();
-    cache.set(cacheKey, tasksPromise); 
+    const tasks = await prisma.task.findMany();
+     
+    cache.set(cacheKey, tasks); 
     
-    const tasks = await tasksPromise;
     res.status(200).json(tasks);
   } catch (err) {
     // BUG 8: Errors swallowed
@@ -53,6 +53,12 @@ app.get('/tasks/:id', async (req, res) => {
       where: { id: parseInt(id) }
     });
 
+      if (!task) {
+   return res.status(404).json({
+     message: 'Task not found'
+    });
+  }
+
     // BUG 5: Cached even if null
     cache.set(cacheKey, task);
     
@@ -75,9 +81,11 @@ app.post('/tasks', async (req, res) => {
     // Wait, if I use the return value it's fine. 
     // Let's just create a messy caching logic here too
     // Note: No invalidation of the 'all_tasks_data' key here
+
+    cache.delete('tasks:list');
     
     // BUG 6: Wrong status code (should be 201)
-    res.status(200).json(newTask);
+    res.status(201).json(newTask);
   } catch (err) {
     console.log('Error creating task', err);
   }
@@ -94,7 +102,7 @@ app.delete('/tasks/:id', async (req, res) => {
     // BUG 1: Cache NOT invalidated after delete!
     // The list in 'all_tasks_data' and 'task_id' still exist
     cache.delete(`task_${id}`);
-    cache.delete('global_data_key');
+    cache.delete('tasks:list');
     
     // BUG 6: Wrong status code (should be 204 or 200 with message)
     res.status(204).json({ message: 'Deleted' });
